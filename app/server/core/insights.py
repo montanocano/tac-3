@@ -1,6 +1,7 @@
 import sqlite3
 from typing import List, Optional, Dict, Any
 from core.data_models import ColumnInsight
+from core.sql_processor import quote_identifier
 
 def generate_insights(table_name: str, column_names: Optional[List[str]] = None) -> List[ColumnInsight]:
     """
@@ -11,7 +12,7 @@ def generate_insights(table_name: str, column_names: Optional[List[str]] = None)
         cursor = conn.cursor()
         
         # Get table schema
-        cursor.execute(f"PRAGMA table_info({table_name})")
+        cursor.execute(f"PRAGMA table_info({quote_identifier(table_name)})")
         columns_info = cursor.fetchall()
         
         # If no specific columns requested, analyze all
@@ -28,10 +29,10 @@ def generate_insights(table_name: str, column_names: Optional[List[str]] = None)
                 continue
             
             # Basic statistics
-            cursor.execute(f"SELECT COUNT(DISTINCT {col_name}) FROM {table_name}")
+            cursor.execute(f"SELECT COUNT(DISTINCT {quote_identifier(col_name)}) FROM {quote_identifier(table_name)}")
             unique_values = cursor.fetchone()[0]
-            
-            cursor.execute(f"SELECT COUNT(*) FROM {table_name} WHERE {col_name} IS NULL")
+
+            cursor.execute(f"SELECT COUNT(*) FROM {quote_identifier(table_name)} WHERE {quote_identifier(col_name)} IS NULL")
             null_count = cursor.fetchone()[0]
             
             insight = ColumnInsight(
@@ -45,12 +46,12 @@ def generate_insights(table_name: str, column_names: Optional[List[str]] = None)
             if col_type in ['INTEGER', 'REAL', 'NUMERIC']:
                 # Numeric insights
                 cursor.execute(f"""
-                    SELECT 
-                        MIN({col_name}) as min_val,
-                        MAX({col_name}) as max_val,
-                        AVG({col_name}) as avg_val
-                    FROM {table_name}
-                    WHERE {col_name} IS NOT NULL
+                    SELECT
+                        MIN({quote_identifier(col_name)}) as min_val,
+                        MAX({quote_identifier(col_name)}) as max_val,
+                        AVG({quote_identifier(col_name)}) as avg_val
+                    FROM {quote_identifier(table_name)}
+                    WHERE {quote_identifier(col_name)} IS NOT NULL
                 """)
                 result = cursor.fetchone()
                 if result:
@@ -60,10 +61,10 @@ def generate_insights(table_name: str, column_names: Optional[List[str]] = None)
             
             # Most common values (for all types)
             cursor.execute(f"""
-                SELECT {col_name}, COUNT(*) as count
-                FROM {table_name}
-                WHERE {col_name} IS NOT NULL
-                GROUP BY {col_name}
+                SELECT {quote_identifier(col_name)}, COUNT(*) as count
+                FROM {quote_identifier(table_name)}
+                WHERE {quote_identifier(col_name)} IS NOT NULL
+                GROUP BY {quote_identifier(col_name)}
                 ORDER BY count DESC
                 LIMIT 5
             """)

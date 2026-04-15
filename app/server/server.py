@@ -3,13 +3,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 import os
 import sqlite3
-import traceback
 from typing import Optional
 from dotenv import load_dotenv
 
 # Load .env file from server directory
 load_dotenv()
 
+from core.logging_config import get_logger
 from core.data_models import (
     FileUploadResponse,
     QueryRequest,
@@ -25,7 +25,7 @@ from core.data_models import (
 # Import core modules (to be implemented)
 from core.file_processor import convert_csv_to_sqlite, convert_json_to_sqlite
 from core.llm_processor import generate_sql
-from core.sql_processor import execute_sql_safely, get_database_schema
+from core.sql_processor import execute_sql_safely, get_database_schema, quote_identifier
 from core.insights import generate_insights
 
 app = FastAPI(
@@ -42,6 +42,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+logger = get_logger(__name__)
 
 # Global app state
 app_start_time = datetime.now()
@@ -75,11 +77,10 @@ async def upload_file(file: UploadFile = File(...)) -> FileUploadResponse:
             row_count=result['row_count'],
             sample_data=result['sample_data']
         )
-        print(f"[SUCCESS] File upload: {response}")
+        logger.info(f"File upload: {response}")
         return response
     except Exception as e:
-        print(f"[ERROR] File upload failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"File upload failed: {str(e)}", exc_info=True)
         return FileUploadResponse(
             table_name="",
             table_schema={},
@@ -113,11 +114,10 @@ async def process_natural_language_query(request: QueryRequest) -> QueryResponse
             row_count=len(result['results']),
             execution_time_ms=execution_time
         )
-        print(f"[SUCCESS] Query processed: SQL={sql}, rows={len(result['results'])}, time={execution_time}ms")
+        logger.info(f"Query processed: SQL={sql}, rows={len(result['results'])}, time={execution_time}ms")
         return response
     except Exception as e:
-        print(f"[ERROR] Query processing failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"Query processing failed: {str(e)}", exc_info=True)
         return QueryResponse(
             sql="",
             results=[],
@@ -155,11 +155,10 @@ async def get_database_schema_endpoint() -> DatabaseSchemaResponse:
             tables=tables,
             total_tables=len(tables)
         )
-        print(f"[SUCCESS] Schema retrieved: {len(tables)} tables")
+        logger.info(f"Schema retrieved: {len(tables)} tables")
         return response
     except Exception as e:
-        print(f"[ERROR] Schema retrieval failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"Schema retrieval failed: {str(e)}", exc_info=True)
         return DatabaseSchemaResponse(
             tables=[],
             total_tables=0,
@@ -176,11 +175,10 @@ async def generate_insights_endpoint(request: InsightsRequest) -> InsightsRespon
             insights=insights,
             generated_at=datetime.now()
         )
-        print(f"[SUCCESS] Insights generated for table: {request.table_name}, insights count: {len(insights)}")
+        logger.info(f"Insights generated for table: {request.table_name}, insights count: {len(insights)}")
         return response
     except Exception as e:
-        print(f"[ERROR] Insights generation failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"Insights generation failed: {str(e)}", exc_info=True)
         return InsightsResponse(
             table_name=request.table_name,
             insights=[],
@@ -207,11 +205,10 @@ async def health_check() -> HealthCheckResponse:
             tables_count=len(tables),
             uptime_seconds=uptime
         )
-        print(f"[SUCCESS] Health check: OK, {len(tables)} tables, uptime: {uptime}s")
+        logger.info(f"Health check: OK, {len(tables)} tables, uptime: {uptime}s")
         return response
     except Exception as e:
-        print(f"[ERROR] Health check failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"Health check failed: {str(e)}", exc_info=True)
         return HealthCheckResponse(
             status="error",
             database_connected=False,
@@ -240,18 +237,17 @@ async def delete_table(table_name: str):
             raise HTTPException(404, f"Table '{table_name}' not found")
         
         # Drop the table
-        cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+        cursor.execute(f"DROP TABLE IF EXISTS {quote_identifier(table_name)}")
         conn.commit()
         conn.close()
         
         response = {"message": f"Table '{table_name}' deleted successfully"}
-        print(f"[SUCCESS] Table deleted: {table_name}")
+        logger.info(f"Table deleted: {table_name}")
         return response
     except HTTPException:
         raise
     except Exception as e:
-        print(f"[ERROR] Table deletion failed: {str(e)}")
-        print(f"[ERROR] Full traceback:\n{traceback.format_exc()}")
+        logger.error(f"Table deletion failed: {str(e)}", exc_info=True)
         raise HTTPException(500, f"Error deleting table: {str(e)}")
 
 if __name__ == "__main__":

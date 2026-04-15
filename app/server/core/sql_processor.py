@@ -2,6 +2,10 @@ import sqlite3
 import re
 from typing import Dict, Any, List
 
+def quote_identifier(name: str) -> str:
+    """Safely quote a SQL identifier (table or column name) to prevent injection."""
+    return '"' + name.replace('"', '""') + '"'
+
 # SQL keywords that should be blocked for safety
 DANGEROUS_KEYWORDS = [
     'DROP', 'DELETE', 'TRUNCATE', 'UPDATE', 'INSERT', 'ALTER', 
@@ -76,15 +80,15 @@ def get_database_schema() -> Dict[str, Any]:
             table_name = table[0]
             
             # Get columns for each table
-            cursor.execute(f"PRAGMA table_info({table_name})")
+            cursor.execute(f"PRAGMA table_info({quote_identifier(table_name)})")
             columns_info = cursor.fetchall()
-            
+
             columns = {}
             for col in columns_info:
                 columns[col[1]] = col[2]  # column_name: data_type
-            
+
             # Get row count
-            cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
+            cursor.execute(f"SELECT COUNT(*) FROM {quote_identifier(table_name)}")
             row_count = cursor.fetchone()[0]
             
             schema['tables'][table_name] = {

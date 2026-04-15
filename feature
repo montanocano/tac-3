@@ -1,0 +1,1 @@
+claude - p "/feature "Create a new query history side panel in the app. This shows all completed queries. Store in the database, order by newest first. USe a new llm call to generate names of each query we'll display in the side panel. When we click we refocus the main panel on the query. Add a 'show panel' button next to 'upload data'""

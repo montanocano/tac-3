@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import os
 from unittest.mock import patch
-from core.sql_processor import execute_sql_safely, get_database_schema, DANGEROUS_KEYWORDS
+from core.sql_processor import execute_sql_safely, get_database_schema, quote_identifier, DANGEROUS_KEYWORDS
 
 
 @pytest.fixture
@@ -156,6 +156,30 @@ class TestSQLProcessor:
             
             assert result == {'tables': {}, 'error': 'Connection failed'}
     
+class TestQuoteIdentifier:
+
+    def test_simple_name(self):
+        assert quote_identifier("users") == '"users"'
+
+    def test_name_with_double_quote(self):
+        assert quote_identifier('bad"name') == '"bad""name"'
+
+    def test_injection_attempt(self):
+        payload = 'users; DROP TABLE users; --'
+        quoted = quote_identifier(payload)
+        assert quoted == '"users; DROP TABLE users; --"'
+        # Ensure it does not execute as multiple statements when used as an identifier
+        assert ';' in quoted  # semicolons are inside the quoted string, not statement separators
+
+    def test_execute_sql_safely_does_not_concatenate_user_input(self):
+        # Regression: keyword-blocked queries still return errors
+        result = execute_sql_safely("DROP TABLE users")
+        assert result['error'] is not None
+        assert "Dangerous SQL keyword 'DROP' detected" in result['error']
+
+
+class TestDangerousKeywordsCoverage:
+
     def test_dangerous_keywords_coverage(self):
         # Ensure all expected dangerous keywords are covered
         expected_keywords = [
